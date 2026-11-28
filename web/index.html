@@ -157,10 +157,20 @@
         <h3>Vista 3D de la cabeza</h3>
         <p class="hint">Arrastra para girar, rueda para hacer zoom. Las pantallas muestran la animación en tiempo real, igual que en los paneles.</p>
         <label>Expresión <select id="v3dExpr"></select></label>
-        <label>Color del pelaje <input type="color" id="furColor" value="#f4f1ea"></label>
-        <label>Color de acento (orejas) <input type="color" id="accentColor" value="#ff8a2a"></label>
+        <label>Estilo
+          <select id="stylePreset">
+            <option value="cyanfox">Cyan Fox (oscuro y verde lima)</option>
+            <option value="snow">Kitsune de nieve (blanco y naranja)</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </label>
+        <label>Color del pelaje <input type="color" id="furColor" value="#1d1b26"></label>
+        <label>Color de acento <input type="color" id="accentColor" value="#9cff3a"></label>
+        <label>Color de detalles (puntas, flor) <input type="color" id="detailColor" value="#e6dcf5"></label>
         <label class="inline"><input type="checkbox" id="autoRotate" checked> Girar automáticamente</label>
         <label class="inline"><input type="checkbox" id="showKitsune" checked> Orejas de kitsune</label>
+        <label class="inline"><input type="checkbox" id="showFlower" checked> Flor en la oreja</label>
+        <label class="inline"><input type="checkbox" id="showGlow" checked> Brillo de las pantallas</label>
         <button id="v3dMic" class="wide">🎤 Hablar con el micrófono de la PC</button>
         <button id="v3dBoop" class="wide">👉 Boop!</button>
         <label>Volumen simulado <input type="range" id="v3dVolume" min="0" max="4095" value="0"></label>

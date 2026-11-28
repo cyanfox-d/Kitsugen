@@ -20,7 +20,7 @@ Dibuja las expresiones pixel por pixel, pruébalas con tu voz en un simulador 2D
 - **Efectos de color**: sólido, arcoíris, degradado y pulso.
 - **8 caras de ejemplo**: Normal, Feliz, Enojado, Sorprendido, Boop!, Amor, Kitsune y Arcoíris.
 - **Simulador**: vista previa en vivo, micrófono de la PC para probar la boca, botón de boop.
-- **Vista 3D** de una cabeza protogen con orejas de kitsune (o protogen clásicas) y las pantallas animadas en tiempo real.
+- **Vista 3D** de una cabeza protogen estilo "Cyan Fox" (pelaje oscuro, mechones con puntas de color, orejas altas, visor redondo y flor) o "Kitsune de nieve", con colores personalizables y las pantallas animadas en tiempo real con brillo.
 - **Esquema de conexión generado** según tus pines, con validación (pines de solo entrada, pines de arranque, duplicados, etc.), tabla de conexiones y pinout del conector HUB75. Se puede exportar como SVG.
 - **Carga directa al ESP32** por Web Serial: sube las caras, cambia de expresión en vivo, monitorea micrófono y distancia para calibrar, y flashea el firmware desde la misma app.
 - Se guarda automáticamente en el navegador; también puedes guardar/abrir proyectos `.kitsugen.json`.
@@ -83,4 +83,4 @@ docs/                Formato binario y protocolo serie
 
 ## Licencia
 
-MIT. Incluye [three.js](https://threejs.org) (MIT) y [esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0) en `web/vendor/`.
+MIT. Incluye [three.js](https://threejs.org) (MIT, con sus módulos de postprocesado en `web/vendor/jsm/`) y [esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0) en `web/vendor/`.
