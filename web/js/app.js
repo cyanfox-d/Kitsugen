@@ -548,22 +548,23 @@ async function init3D() {
   try {
     const { HeadView } = await import('./three-view.js');
     headView = new HeadView($('view3d'));
+    window.kitsugenHeadView = headView; // accesible desde la consola para depurar
     applyColors();
   } catch (e) {
     $('view3d').innerHTML = `<p style="padding:20px">No se pudo iniciar la vista 3D (WebGL): ${e.message}</p>`;
     return;
   }
   const PRESETS = {
-    cyanfox: ['#1d1b26', '#9cff3a', '#e6dcf5'],
-    snow: ['#f4f1ea', '#ff8a2a', '#3a3340'],
+    cyanfox: ['#17131d', '#9cff3a', '#e2d6f2', '#5b3c7c'],
+    snow: ['#f4f1ea', '#ff8a2a', '#3a3340', '#d9c7b4'],
   };
   $('stylePreset').onchange = (ev) => {
     const p = PRESETS[ev.target.value];
     if (!p) return;
-    [$('furColor').value, $('accentColor').value, $('detailColor').value] = p;
+    [$('furColor').value, $('accentColor').value, $('detailColor').value, $('purpleColor').value] = p;
     applyColors();
   };
-  for (const id of ['furColor', 'accentColor', 'detailColor'])
+  for (const id of ['furColor', 'accentColor', 'detailColor', 'purpleColor'])
     $(id).oninput = () => { $('stylePreset').value = 'custom'; applyColors(); };
   $('autoRotate').onchange = (ev) => { headView.controls.autoRotate = ev.target.checked; };
   $('showKitsune').onchange = (ev) => headView.buildEars(ev.target.checked);
@@ -575,7 +576,7 @@ let colorTimer;
 function applyColors() {
   // se agrupan los cambios para no reconstruir el pelo en cada movimiento del selector
   clearTimeout(colorTimer);
-  colorTimer = setTimeout(() => headView.setColors($('furColor').value, $('accentColor').value, $('detailColor').value), 30);
+  colorTimer = setTimeout(() => headView.setColors($('furColor').value, $('accentColor').value, $('detailColor').value, $('purpleColor').value), 30);
 }
 
 function setupSimulator() {
