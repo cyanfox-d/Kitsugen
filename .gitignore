@@ -1,0 +1,5 @@
+node_modules/
+firmware/.pio/
+tools/host-test/test_parser
+*.bin
+.DS_Store

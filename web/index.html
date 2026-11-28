@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kitsugen · Editor de caras Protogen</title>
+  <link rel="icon" href="img/logo.svg">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="img/logo.svg" alt="" width="34" height="34"><span>Kitsu<b>gen</b></span></div>
+  <input id="projectName" class="project-name" maxlength="23" title="Nombre del proyecto">
+  <div class="top-actions">
+    <button id="btnNew" title="Proyecto nuevo con las caras de ejemplo">Nuevo</button>
+    <button id="btnOpen">Abrir…</button>
+    <button id="btnSave">Guardar</button>
+    <div class="dropdown">
+      <button id="btnExport">Exportar ▾</button>
+      <div class="menu">
+        <button data-export="bin">Archivo para el ESP32 (.ksg)</button>
+        <button data-export="h">Header para el firmware (default_project.h)</button>
+        <button data-export="svg">Esquema de conexión (.svg)</button>
+        <button data-export="png">Cuadro actual (.png)</button>
+      </div>
+    </div>
+    <span id="deviceBadge" class="badge off">ESP32 desconectado</span>
+  </div>
+  <input type="file" id="fileOpen" accept=".json,.kitsugen" hidden>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="editor">✏️ Editor</button>
+  <button class="tab" data-tab="view3d">🦊 Vista 3D</button>
+  <button class="tab" data-tab="wiring">🔌 Conexiones</button>
+  <button class="tab" data-tab="hardware">⚙️ Hardware</button>
+  <button class="tab" data-tab="device">⬆️ Cargar al ESP32</button>
+</nav>
+
+<main>
+  <!-- ================= EDITOR ================= -->
+  <section id="tab-editor" class="tab-page active">
+    <aside class="sidebar">
+      <h3>Expresiones</h3>
+      <ul id="exprList" class="expr-list"></ul>
+      <div class="row">
+        <button id="exprAdd" title="Nueva expresión vacía">+ Nueva</button>
+        <button id="exprDup" title="Duplicar">Duplicar</button>
+        <button id="exprDel" class="danger" title="Eliminar">Eliminar</button>
+      </div>
+      <div class="row">
+        <button id="exprUp" title="Subir">↑</button>
+        <button id="exprDown" title="Bajar">↓</button>
+      </div>
+      <h3>Propiedades</h3>
+      <label>Nombre <input id="exprName" maxlength="15"></label>
+      <label>Efecto de color
+        <select id="exprEffect"></select>
+      </label>
+      <div class="row">
+        <label class="grow">Color <input type="color" id="exprColor"></label>
+        <label class="grow" id="color2Wrap">Color 2 <input type="color" id="exprColor2"></label>
+      </div>
+      <label>Animación de ojos
+        <select id="exprAnim"></select>
+      </label>
+      <div class="row" id="holdWrap">
+        <label class="grow">Espera mín. (ms) <input type="number" id="exprHoldMin" min="0" max="60000" step="100"></label>
+        <label class="grow">Espera máx. (ms) <input type="number" id="exprHoldMax" min="0" max="60000" step="100"></label>
+      </div>
+      <p class="hint">Cada expresión tiene dos capas: <b>Ojos/nariz</b> (animación) y <b>Boca</b> (cuadros que se eligen según el volumen del micrófono: el cuadro 1 es la boca cerrada).</p>
+    </aside>
+
+    <div class="workspace">
+      <div class="toolbar">
+        <div class="seg" id="layerSeg">
+          <button data-layer="frames" class="active">👁️ Ojos / nariz</button>
+          <button data-layer="mouth">👄 Boca (habla)</button>
+        </div>
+        <span class="sep"></span>
+        <div class="seg" id="toolSeg">
+          <button data-tool="pen" class="active" title="Lápiz (P)">✏️</button>
+          <button data-tool="eraser" title="Borrador (E)">🧽</button>
+          <button data-tool="line" title="Línea (L)">╱</button>
+          <button data-tool="rect" title="Rectángulo (R)">▭</button>
+          <button data-tool="rectFill" title="Rectángulo relleno">■</button>
+          <button data-tool="ellipse" title="Elipse (O)">◯</button>
+          <button data-tool="ellipseFill" title="Elipse rellena">●</button>
+          <button data-tool="fill" title="Bote de relleno (F)">🪣</button>
+        </div>
+        <label class="inline" title="Grosor del lápiz">Grosor
+          <select id="brushSize"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+        </label>
+        <span class="sep"></span>
+        <button id="undo" title="Deshacer (Ctrl+Z)">↶</button>
+        <button id="redo" title="Rehacer (Ctrl+Y)">↷</button>
+        <div class="dropdown">
+          <button>Transformar ▾</button>
+          <div class="menu">
+            <button data-tx="left">Mover ← 1 px</button>
+            <button data-tx="right">Mover → 1 px</button>
+            <button data-tx="up">Mover ↑ 1 px</button>
+            <button data-tx="down">Mover ↓ 1 px</button>
+            <button data-tx="flipH">Voltear horizontal</button>
+            <button data-tx="flipV">Voltear vertical</button>
+            <button data-tx="invert">Invertir pixeles</button>
+            <button data-tx="clear">Limpiar cuadro</button>
+            <button data-tx="copyEyes">Copiar ojos del cuadro 1</button>
+          </div>
+        </div>
+        <label class="inline"><input type="checkbox" id="onion" checked> Ver otra capa</label>
+        <label class="inline"><input type="checkbox" id="showMirror"> Ver ambos paneles</label>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="editorCanvas"></canvas>
+        <div class="coords" id="coords">x: – y: –</div>
+      </div>
+
+      <div class="frames-bar">
+        <div class="frames-head">
+          <b id="framesTitle">Cuadros</b>
+          <button id="frameAdd" title="Agregar cuadro vacío">+ Vacío</button>
+          <button id="frameDup" title="Duplicar el cuadro actual">⧉ Duplicar</button>
+          <button id="frameLeft" title="Mover a la izquierda">◀</button>
+          <button id="frameRight" title="Mover a la derecha">▶</button>
+          <button id="frameDel" class="danger" title="Eliminar cuadro">🗑</button>
+          <label class="inline" id="durWrap">Duración <input type="number" id="frameDur" min="10" max="60000" step="10"> ms</label>
+        </div>
+        <div id="frameStrip" class="frame-strip"></div>
+      </div>
+    </div>
+
+    <aside class="preview-side">
+      <h3>Vista previa</h3>
+      <canvas id="previewCanvas" width="768" height="192"></canvas>
+      <div class="seg small" id="previewMode">
+        <button data-mode="anim" class="active">Animación</button>
+        <button data-mode="frame">Cuadro actual</button>
+      </div>
+      <h3>Simulador</h3>
+      <button id="micToggle" class="wide">🎤 Usar el micrófono de la PC</button>
+      <label>Volumen simulado <input type="range" id="simVolume" min="0" max="4095" value="0"></label>
+      <div class="meter"><div id="micMeter"></div><span id="micThrMark"></span></div>
+      <div class="hint" id="mouthInfo">Boca: cuadro 1</div>
+      <button id="simBoop" class="wide">👉 Boop! (sensor de proximidad)</button>
+      <button id="simNext" class="wide">⏭ Siguiente expresión (botón)</button>
+    </aside>
+  </section>
+
+  <!-- ================= 3D ================= -->
+  <section id="tab-view3d" class="tab-page">
+    <div class="view3d-wrap">
+      <div id="view3d"></div>
+      <div class="view3d-panel">
+        <h3>Vista 3D de la cabeza</h3>
+        <p class="hint">Arrastra para girar, rueda para hacer zoom. Las pantallas muestran la animación en tiempo real, igual que en los paneles.</p>
+        <label>Expresión <select id="v3dExpr"></select></label>
+        <label>Color del pelaje <input type="color" id="furColor" value="#f4f1ea"></label>
+        <label>Color de acento (orejas) <input type="color" id="accentColor" value="#ff8a2a"></label>
+        <label class="inline"><input type="checkbox" id="autoRotate" checked> Girar automáticamente</label>
+        <label class="inline"><input type="checkbox" id="showKitsune" checked> Orejas de kitsune</label>
+        <button id="v3dMic" class="wide">🎤 Hablar con el micrófono de la PC</button>
+        <button id="v3dBoop" class="wide">👉 Boop!</button>
+        <label>Volumen simulado <input type="range" id="v3dVolume" min="0" max="4095" value="0"></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CONEXIONES ================= -->
+  <section id="tab-wiring" class="tab-page">
+    <div class="wiring-layout">
+      <div class="wiring-main">
+        <div id="wiringSvg" class="svg-box"></div>
+      </div>
+      <div class="wiring-side">
+        <div id="pinWarnings"></div>
+        <h3>Tabla de conexiones</h3>
+        <table id="connTable" class="conn-table"></table>
+        <div id="pinoutSvg" class="svg-box small"></div>
+        <h3>Consejos importantes</h3>
+        <ul class="tips">
+          <li><b>Nunca</b> alimentes los paneles desde el ESP32: usa una fuente de 5V aparte (2-4 A por panel con brillo alto).</li>
+          <li>Une todas las tierras (GND): fuente, paneles, ESP32 y sensores.</li>
+          <li>Pon un capacitor de 1000 µF / 10 V en la entrada de 5V de cada panel para evitar parpadeos.</li>
+          <li>El micrófono y el sensor van a <b>3V3</b>, no a 5V.</li>
+          <li>Mantén los cables de datos HUB75 cortos (&lt; 20 cm). Si ves "basura" en la pantalla, prueba la opción <i>clkphase</i> en Hardware.</li>
+          <li>Desconecta la fuente de 5V de los paneles mientras el ESP32 está conectado por USB, o usa un diodo en VIN.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= HARDWARE ================= -->
+  <section id="tab-hardware" class="tab-page">
+    <div class="cards">
+      <div class="card">
+        <h3>Paneles</h3>
+        <label>Número de paneles
+          <select id="hwChain"><option value="1">1 panel</option><option value="2">2 paneles (izquierdo + derecho)</option></select>
+        </label>
+        <label class="inline"><input type="checkbox" id="hwMirror"> Reflejar la cara en el segundo panel</label>
+        <label class="inline"><input type="checkbox" id="hwSwap"> Intercambiar paneles (el reflejado es el primero)</label>
+        <label>Brillo <input type="range" id="hwBrightness" min="1" max="255"><span id="hwBrightnessVal"></span></label>
+        <label class="inline"><input type="checkbox" id="hwClkPhase"> Invertir fase de reloj (clkphase)</label>
+        <label class="inline"><input type="checkbox" id="hwFm6126"> Chip FM6126A (si el panel queda negro)</label>
+        <label>Expresión al encender <select id="hwDefaultExpr"></select></label>
+      </div>
+      <div class="card">
+        <h3>Micrófono (boca al hablar)</h3>
+        <label>Tipo
+          <select id="hwMicType">
+            <option value="0">Analógico (MAX4466 / MAX9814)</option>
+            <option value="1">I2S digital (INMP441)</option>
+            <option value="2">Sin micrófono</option>
+          </select>
+        </label>
+        <label>Umbral de ruido <input type="range" id="hwMicThr" min="0" max="2000"><span id="hwMicThrVal"></span></label>
+        <label>Nivel máximo (boca bien abierta) <input type="range" id="hwMicMax" min="100" max="4095"><span id="hwMicMaxVal"></span></label>
+        <p class="hint">Conecta el ESP32 y activa el monitor (pestaña Cargar) para ver el nivel real y ajustar estos valores mientras hablas.</p>
+      </div>
+      <div class="card">
+        <h3>Sensor láser VL53L0X (boop)</h3>
+        <label class="inline"><input type="checkbox" id="hwProx"> Activado</label>
+        <label>Distancia de activación (mm) <input type="number" id="hwProxDist" min="10" max="2000"></label>
+        <label>Expresión al hacer boop <select id="hwProxExpr"></select></label>
+        <label>Duración (ms) <input type="number" id="hwProxHold" min="100" max="60000" step="100"></label>
+      </div>
+      <div class="card wide-card">
+        <h3>Pines del ESP32</h3>
+        <p class="hint">Los valores predeterminados son los de la librería ESP32-HUB75-MatrixPanel-DMA. Escribe -1 para no usar un pin.</p>
+        <div id="pinGrid" class="pin-grid"></div>
+        <button id="pinsReset">Restaurar pines predeterminados</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DEVICE ================= -->
+  <section id="tab-device" class="tab-page">
+    <div class="cards">
+      <div class="card">
+        <h3>1 · Instalar el firmware (solo la primera vez)</h3>
+        <p>El ESP32 necesita el firmware de Kitsugen. Tienes tres opciones:</p>
+        <ol class="steps">
+          <li><b>Desde aquí:</b> elige el archivo <code>kitsugen-firmware-merged.bin</code> (lo genera GitHub Actions o PlatformIO) y presiona Flashear.</li>
+          <li><b>PlatformIO:</b> abre la carpeta <code>firmware/</code> y ejecuta <code>pio run -t upload</code>.</li>
+          <li><b>Arduino IDE:</b> abre <code>firmware/kitsugen/kitsugen.ino</code>, instala las librerías indicadas en el README, elige la placa "ESP32 Dev Module" y sube.</li>
+        </ol>
+        <div class="row">
+          <input type="file" id="fwFile" accept=".bin">
+          <select id="fwAddr">
+            <option value="0">Imagen completa (merged) · 0x0</option>
+            <option value="65536">Solo aplicación · 0x10000</option>
+          </select>
+        </div>
+        <button id="btnFlash" class="primary">⚡ Flashear firmware</button>
+        <div class="progress"><div id="flashProgress"></div></div>
+      </div>
+      <div class="card">
+        <h3>2 · Subir tus caras</h3>
+        <p>Conecta el ESP32 por USB y usa Chrome o Edge (necesitan Web Serial). No hace falta recompilar: las caras se guardan en la memoria del ESP32.</p>
+        <div class="row">
+          <button id="btnConnect" class="primary">🔌 Conectar ESP32</button>
+          <button id="btnDisconnect">Desconectar</button>
+        </div>
+        <button id="btnUpload" class="primary big">⬆️ Subir proyecto al ESP32</button>
+        <div class="progress"><div id="uploadProgress"></div></div>
+        <div class="row">
+          <button id="btnInfo">Info</button>
+          <button id="btnDevBoop">Boop</button>
+          <button id="btnFactory" class="danger" title="Borra el proyecto guardado y usa el que viene en el firmware">Restaurar de fábrica</button>
+        </div>
+        <label>Cambiar expresión en vivo <select id="devExpr"></select></label>
+        <label class="inline"><input type="checkbox" id="devMonitor"> Monitor de sensores (micrófono / distancia)</label>
+        <div id="devMon" class="dev-mon">mic: – · distancia: – mm</div>
+      </div>
+      <div class="card wide-card">
+        <h3>Consola</h3>
+        <pre id="console" class="console"></pre>
+        <div class="row">
+          <input id="consoleInput" class="grow" placeholder="Comando, p. ej. KSG INFO">
+          <button id="consoleSend">Enviar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
