@@ -1,6 +1,6 @@
 // Kitsugen - vista 3D de una cabeza Protogen estilo "Cyan Fox" (según la hoja de
-// referencia): visor negro con hocico, audífonos laterales con luz, orejas altas,
-// melena abundante negra/morada con mechones lima y lavanda, y flor en la oreja.
+// referencia): visor negro con hocico en forma de cuña, una pantalla en cada lado,
+// audífonos laterales con luz y orejas altas.
 // Las pantallas del visor muestran la animación en tiempo real con brillo selectivo.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
@@ -14,7 +14,8 @@ import { W, H } from './model.js';
 const CELL = 8;
 const VC = new THREE.Vector3(0, -0.02, 0.12); // centro del visor
 const SKULL = new THREE.Vector3(0, 0.22, -0.38); // centro del cráneo
-const SCREEN_PHI = 1.0; // ancho angular de cada panel
+const SCREEN_PHI = 0.95; // ancho angular de cada panel
+const SCREEN_GAP = 0.3; // separación de cada panel respecto a la punta del hocico
 const SCREEN_THETA = 0.72; // alto angular de los paneles
 
 // Deforma una esfera unitaria en un visor de protogen: hocico alargado hacia
@@ -23,7 +24,7 @@ function visorPoint(x, y, z, out = new THREE.Vector3()) {
   const f = Math.max(0, z), f2 = f * f;
   const low = 0.5 - 0.5 * y; // 0 arriba, 1 abajo
   out.set(
-    x * 0.96 * (1 - 0.4 * f2 * (0.35 + 0.65 * low)) * (1 - 0.2 * low * low),
+    x * 0.98 * (1 - 0.62 * f * (0.55 + 0.45 * low)) * (1 - 0.15 * low * low),
     y * 0.84 - 0.12 * f2 * low,
     z * 0.95 + 0.78 * f2 * (0.5 + 0.5 * low),
   );
@@ -38,16 +39,6 @@ function deformToVisor(geo, radius = 1) {
   }
   geo.computeVertexNormals();
   return geo;
-}
-
-// Generador pseudoaleatorio con semilla: la melena sale igual cada vez
-function rng(seed) {
-  return () => {
-    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function disposeGroup(g) {
@@ -93,7 +84,7 @@ export class HeadView {
       detail: new THREE.Color(0xe2d6f2), purple: new THREE.Color(0x5b3c7c),
     };
     this.furMat = new THREE.MeshStandardMaterial({ color: this.colors.fur, roughness: 0.75, metalness: 0.05 });
-    this.hairMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05, side: THREE.DoubleSide });
+    this.hairMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 });
     this.accentMat = new THREE.MeshStandardMaterial({ color: this.colors.accent, roughness: 0.5, emissive: this.colors.accent, emissiveIntensity: 0.06 });
     this.purpleMat = new THREE.MeshStandardMaterial({ color: this.colors.purple, roughness: 0.6 });
     this.petalMat = new THREE.MeshStandardMaterial({ color: 0xeaffd6, roughness: 0.5, side: THREE.DoubleSide });
@@ -118,13 +109,9 @@ export class HeadView {
 
     this.buildHead();
     this.ears = new THREE.Group();
-    this.hair = new THREE.Group();
-    this.flower = new THREE.Group();
-    this.head.add(this.ears, this.hair, this.flower);
+    this.head.add(this.ears);
     this.kitsuneEars = true;
     this.buildEars(true);
-    this.buildHair();
-    this.buildFlower();
     this.setupBloom();
 
     new ResizeObserver(() => this.resize()).observe(container);
@@ -143,7 +130,8 @@ export class HeadView {
 
     // pantallas curvas que siguen la forma del visor (izquierda = panel 0)
     for (const p of [0, 1]) {
-      const phiStart = p === 0 ? Math.PI / 2 - SCREEN_PHI : Math.PI / 2;
+      // cada panel va en su lado del hocico, separado de la punta
+      const phiStart = p === 0 ? Math.PI / 2 - SCREEN_GAP - SCREEN_PHI : Math.PI / 2 + SCREEN_GAP;
       const geo = new THREE.SphereGeometry(1, 56, 28, phiStart, SCREEN_PHI, Math.PI / 2 - SCREEN_THETA / 2 + 0.03, SCREEN_THETA);
       deformToVisor(geo, 1.008);
       const mat = new THREE.MeshPhysicalMaterial({
@@ -180,21 +168,10 @@ export class HeadView {
     band.rotation.x = -0.12;
     g.add(band);
 
-    // cuello y collar con estoperoles
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.8, 0.85, 32), this.furMat);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.78, 0.85, 32), this.furMat);
     neck.position.set(0, -1.1, -0.4);
     g.add(neck);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.1, 14, 56), this.darkMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.set(0, -0.98, -0.4);
-    g.add(collar);
-    const studGeo = new THREE.SphereGeometry(0.035, 10, 8);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const stud = new THREE.Mesh(studGeo, this.accentMat);
-      stud.position.set(Math.sin(a) * 0.82, -0.98, -0.4 + Math.cos(a) * 0.82);
-      g.add(stud);
-    }
+
   }
 
   // ---------- orejas ----------
@@ -243,7 +220,7 @@ export class HeadView {
     }
   }
 
-  // ---------- pelo ----------
+  // ---------- mechones (orejas) ----------
   // Agrega a `buf` un mechón cónico a lo largo de una curva. colorAt(t, color) da el color.
   tube(buf, points, r0, colorAt, segments = 22, radial = 8) {
     const curve = new THREE.CatmullRomCurve3(points);
@@ -277,99 +254,6 @@ export class HeadView {
     geo.setIndex(buf.idx);
     geo.computeVertexNormals();
     return new THREE.Mesh(geo, this.hairMat);
-  }
-
-  buildHair() {
-    disposeGroup(this.hair);
-    const rand = rng(7);
-    const R = (a, b) => a + rand() * (b - a);
-    const { fur, accent, detail, purple } = this.colors;
-    const tips = [accent, accent, detail, purple, purple, fur];
-    const buf = { pos: [], col: [], idx: [] };
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
-
-    // Mechón: sale de `start`, avanza en `dir` y cae por la gravedad
-    const strand = (start, dir, len, droop, r, tip, mid) => {
-      const d = dir.clone().normalize();
-      const p1 = start.clone().addScaledVector(d, len * 0.3).add(V(0, 0.06, 0));
-      const p2 = p1.clone().addScaledVector(d, len * 0.32).add(V(0, -droop * 0.35, 0));
-      const p3 = p2.clone().addScaledVector(d, len * 0.38).add(V(0, -droop * 0.65, 0));
-      this.tube(buf, [start, p1, p2, p3], r, (t, c) => {
-        c.copy(fur).lerp(mid, THREE.MathUtils.smoothstep(t, 0.15, 0.55));
-        c.lerp(tip, THREE.MathUtils.smoothstep(t, 0.55, 0.97));
-      });
-    };
-    const onSkull = (az, el, k = 0.98) => V(
-      SKULL.x + Math.sin(az) * Math.cos(el) * k,
-      SKULL.y + Math.sin(el) * k,
-      SKULL.z + Math.cos(az) * Math.cos(el) * k * 1.05,
-    );
-    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-
-    // 1) melena larga y con volumen: lados y espalda (sube un poco y cae)
-    for (let i = 0; i < 64; i++) {
-      const side = i % 2 ? 1 : -1;
-      const az = side * R(1.6, Math.PI);
-      const el = R(0.05, 1.05);
-      const start = onSkull(az, el, 0.94);
-      const dir = V(Math.sin(az) * 0.6, R(0.25, 0.5), Math.cos(az) * 0.65);
-      strand(start, dir, R(0.85, 1.3), R(1.7, 2.5), R(0.2, 0.3), pick(tips), rand() < 0.55 ? purple : fur);
-    }
-    // 2) mechones que enmarcan el visor, por detrás de los audífonos
-    for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-      const start = V(s * R(0.72, 0.88), R(0.45, 0.75), R(-0.62, -0.4));
-      strand(start, V(s * R(0.5, 0.7), 0.12, R(-0.2, 0.05)), R(0.6, 0.85), R(1.8, 2.3), R(0.22, 0.28), pick([accent, detail, accent, purple]), purple);
-    }
-    // 3) coronilla: puntas peinadas hacia atrás
-    for (let i = 0; i < 22; i++) {
-      const az = (i % 2 ? 1 : -1) * R(0.3, Math.PI);
-      const el = R(0.9, 1.35);
-      const start = onSkull(az, el, 0.93);
-      strand(start, V(Math.sin(az) * 0.45, R(0.5, 0.8), -0.9), R(0.8, 1.15), R(0.35, 0.75), R(0.14, 0.2), pick([accent, detail, purple, detail, fur]), rand() < 0.5 ? purple : fur);
-    }
-    // 4) flequillo corto sobre la frente del visor
-    for (let i = 0; i < 7; i++) {
-      const x = (i - 3) * 0.13;
-      strand(V(x * 0.6, 1.1, -0.28), V(x * 1.4, 0.35, 1), R(0.55, 0.75), R(0.3, 0.5), R(0.13, 0.17), pick([detail, accent, purple]), fur);
-    }
-    // 5) pelo bajo los audífonos y bajo la barbilla
-    for (const s of [-1, 1]) for (let k = 0; k < 4; k++)
-      strand(V(s * R(0.72, 0.88), R(-0.45, -0.28), R(-0.35, -0.05)), V(s * 0.6, 0.1, R(0, 0.3)), R(0.45, 0.65), R(0.7, 1.0), R(0.15, 0.2), pick([accent, detail]), purple);
-    for (let k = 0; k < 6; k++) {
-      const x = (k - 2.5) * 0.18;
-      strand(V(x, -0.76, R(-0.15, 0.05)), V(x * 0.5, 0.15, 1), R(0.3, 0.4), R(0.35, 0.5), R(0.2, 0.24), pick([accent, detail, purple]), purple);
-    }
-    this.hair.add(this.meshFrom(buf));
-  }
-
-  // ---------- flor ----------
-  buildFlower() {
-    disposeGroup(this.flower);
-    const petal = new THREE.Shape();
-    petal.moveTo(0, 0);
-    petal.quadraticCurveTo(0.09, 0.13, 0, 0.32);
-    petal.quadraticCurveTo(-0.09, 0.13, 0, 0);
-    const petalGeo = new THREE.ShapeGeometry(petal, 8);
-    for (let i = 0; i < 6; i++) {
-      const m = new THREE.Mesh(petalGeo, this.petalMat);
-      m.rotation.z = (i / 6) * Math.PI * 2;
-      m.rotation.x = 0.25;
-      this.flower.add(m);
-    }
-    const center = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), this.yellowMat);
-    center.position.z = 0.03;
-    this.flower.add(center);
-    for (const a of [-0.6, 2.2]) {
-      const leaf = new THREE.Mesh(petalGeo, this.accentMat);
-      leaf.scale.set(1.1, 1.3, 1);
-      leaf.rotation.z = a;
-      leaf.position.z = -0.02;
-      this.flower.add(leaf);
-    }
-    // en la oreja del lado derecho visto de frente, como en la referencia
-    this.flower.position.set(0.74, 1.18, -0.08);
-    this.flower.rotation.set(-0.15, 0.55, -0.2);
-    this.flower.scale.setScalar(1.3);
   }
 
   // ---------- brillo selectivo ----------
@@ -420,10 +304,8 @@ export class HeadView {
     this.podBloomMat.color.copy(this.colors.accent).multiplyScalar(0.3);
     this.petalMat.color.copy(this.colors.detail).lerp(this.colors.accent, 0.25);
     this.rimLight.color.copy(this.colors.accent);
-    this.buildHair();
     this.buildEars(this.kitsuneEars);
   }
-  setFlower(on) { this.flower.visible = on; }
   setGlow(on) { this.glow = on; this.mixPass.uniforms.amount.value = on ? 1 : 0; }
 
   // pixels: salida de FaceEngine (RGB, ancho W*chain)

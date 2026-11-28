@@ -568,7 +568,6 @@ async function init3D() {
     $(id).oninput = () => { $('stylePreset').value = 'custom'; applyColors(); };
   $('autoRotate').onchange = (ev) => { headView.controls.autoRotate = ev.target.checked; };
   $('showKitsune').onchange = (ev) => headView.buildEars(ev.target.checked);
-  $('showFlower').onchange = (ev) => headView.setFlower(ev.target.checked);
   $('showGlow').onchange = (ev) => headView.setGlow(ev.target.checked);
 }
 
