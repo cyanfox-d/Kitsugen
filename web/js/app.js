@@ -481,6 +481,7 @@ function setupDeviceUI() {
   $('consoleSend').onclick = sendConsole;
   $('consoleInput').onkeydown = (ev) => { if (ev.key === 'Enter') sendConsole(); };
 
+  $('fwManual').onchange = (ev) => { $('fwManualHint').style.display = ev.target.checked ? '' : 'none'; };
   $('btnFlash').onclick = async () => {
     const file = $('fwFile').files[0];
     if (!file) return toast('Primero elige el archivo .bin del firmware');
@@ -489,7 +490,7 @@ function setupDeviceUI() {
       let port = device.connected ? await device.disconnect() : await navigator.serial.requestPort();
       log(`Flasheando ${file.name} (${data.length} bytes)… mantén presionado BOOT si no conecta.`);
       $('btnFlash').disabled = true;
-      await flashFirmware(port, data, +$('fwAddr').value, (s) => log(s.trim()), (f) => { $('flashProgress').style.width = f * 100 + '%'; });
+      await flashFirmware(port, data, +$('fwAddr').value, (s) => log(s.trim()), (f) => { $('flashProgress').style.width = f * 100 + '%'; }, { manual: $('fwManual').checked });
       toast('Firmware instalado ✔');
       setTimeout(() => device.connect(port).then((p) => log(`Conectado: ${p}`)).catch((e) => log(e.message, 'err')), 1500);
     } catch (e) {

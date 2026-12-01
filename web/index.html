@@ -264,6 +264,9 @@
             <option value="65536">Solo aplicación · 0x10000</option>
           </select>
         </div>
+        <label class="inline" title="Úsalo si la conexión automática falla"><input type="checkbox" id="fwManual"> Modo manual: ya puse el ESP32 en modo de carga</label>
+        <p class="hint" id="fwManualHint" style="display:none">Con el ESP32 conectado: mantén presionado <b>BOOT</b>, presiona y suelta <b>EN</b> (o RST), suelta <b>BOOT</b> y luego presiona Flashear.</p>
+        <p class="hint">Antes de flashear, desconecta los paneles y sensores del ESP32 y cierra Arduino IDE.</p>
         <button id="btnFlash" class="primary">⚡ Flashear firmware</button>
         <div class="progress"><div id="flashProgress"></div></div>
       </div>
