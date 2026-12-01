@@ -39,6 +39,7 @@ bool proxOk = false;
 bool i2sOk = false;
 
 Project proj;
+void initProximity();
 uint8_t *projData = nullptr;  // buffer en RAM con el proyecto cargado
 
 // ---------- estado de la animación ----------
@@ -161,10 +162,9 @@ void micI2sRead(void *buf, size_t size, size_t *got) {
 void setupSensors() {
   if ((proj.flags & F_PROX) && pinOf(P_SDA) >= 0 && pinOf(P_SCL) >= 0) {
     Wire.begin(pinOf(P_SDA), pinOf(P_SCL));
-    proxSensor.setTimeout(100);
-    proxOk = proxSensor.init();
-    if (proxOk) proxSensor.startContinuous(40);
-    Serial.printf("KSG INFO sensor VL53L0X: %s\n", proxOk ? "OK" : "no encontrado");
+    Wire.setClock(100000);
+    Wire.setTimeOut(20);  // que un fallo del I2C no congele la animación
+    initProximity();
   }
   if (proj.micType == MIC_ANALOG && pinOf(P_MIC) >= 0) {
     analogReadResolution(12);
@@ -194,50 +194,93 @@ void boop() {
   if (curExpr != proj.proxExpr) setExpression(proj.proxExpr);
 }
 
+// ---------- micrófono ----------
+// Cada ventana (~25 ms) produce un nivel "crudo". Se resta un piso de ruido que se
+// ajusta solo: baja rápido en los silencios y sube muy lento, así la estática
+// constante (del micrófono o de los paneles) no deja la boca abierta.
+float noiseFloor = -1;
+uint16_t micRaw = 0;
+
+void onMicWindow(uint16_t raw) {
+  micRaw = raw;
+  if (noiseFloor < 0) noiseFloor = raw;
+  else if (raw < noiseFloor) noiseFloor += (raw - noiseFloor) * 0.3f;
+  else noiseFloor += (raw - noiseFloor) * 0.003f;
+  micLevel = raw > noiseFloor ? (uint16_t)(raw - noiseFloor) : 0;
+}
+
 void readMic() {
-  uint16_t level = 0;
   if (proj.micType == MIC_ANALOG && pinOf(P_MIC) >= 0) {
-    // amplitud pico a pico en una ventana corta
-    static uint16_t mn = 4095, mx = 0;
-    static uint32_t winStart = 0;
-    for (int i = 0; i < 48; i++) {
-      uint16_t s = analogRead(pinOf(P_MIC));
-      if (s < mn) mn = s;
-      if (s > mx) mx = s;
+    // desviación media respecto al nivel de reposo: aguanta mejor los picos sueltos
+    // de ruido eléctrico que la medida pico a pico
+    static float dc = 2048;
+    static uint32_t acc = 0, n = 0, winStart = 0;
+    for (int i = 0; i < 32; i++) {
+      int sample = analogRead(pinOf(P_MIC));
+      dc += (sample - dc) * 0.002f;
+      acc += (uint32_t)fabsf(sample - dc);
+      n++;
     }
-    static uint16_t last = 0;
-    if (millis() - winStart > 25) {
-      last = mx > mn ? mx - mn : 0;
-      mn = 4095; mx = 0; winStart = millis();
+    if (millis() - winStart >= 25) {
+      onMicWindow(n ? min<uint32_t>(4095, acc * 4 / n) : 0);
+      acc = n = 0;
+      winStart = millis();
     }
-    level = last;
   } else if (proj.micType == MIC_I2S && i2sOk) {
     static int32_t samples[128];
     size_t got = 0;
     micI2sRead(samples, sizeof(samples), &got);
-    static uint16_t last = 0;
     if (got) {
-      int32_t peak = 0;
-      for (size_t i = 0; i < got / 4; i++) {
-        int32_t v = abs(samples[i] >> 14);  // datos de 24 bits alineados a la izquierda
-        if (v > peak) peak = v;
-      }
-      last = min<int32_t>(4095, peak / 8);
+      uint64_t acc = 0;
+      size_t n = got / 4;
+      for (size_t i = 0; i < n; i++) acc += abs(samples[i] >> 14);  // datos de 24 bits alineados a la izquierda
+      onMicWindow(min<uint64_t>(4095, acc * 4 / n / 8));
     }
-    level = last;
   }
-  micLevel = level;
-  envelope = max<float>(level, envelope * 0.85f);
+}
+
+// ---------- sensor de proximidad (boop) ----------
+uint32_t proxLastData = 0, proxRetryAt = 0;
+uint8_t proxClose = 0;
+
+void initProximity() {
+  proxSensor.setTimeout(60);
+  proxOk = proxSensor.init();
+  if (proxOk) {
+    proxSensor.setMeasurementTimingBudget(33000);
+    proxSensor.startContinuous(40);
+    proxLastData = millis();
+  }
+  Serial.printf("KSG INFO sensor VL53L0X: %s\n", proxOk ? "OK" : "no encontrado (se reintenta cada 3 s)");
 }
 
 void readProximity() {
-  if (!proxOk) return;
+  if (!(proj.flags & F_PROX) || pinOf(P_SDA) < 0) return;
+  uint32_t now = millis();
+  if (!proxOk) {
+    // si no respondió al encender (cable flojo, arranque lento), se vuelve a intentar
+    if (now >= proxRetryAt) { proxRetryAt = now + 3000; initProximity(); }
+    return;
+  }
   // solo leemos si hay un dato nuevo, para no bloquear la animación
-  if ((proxSensor.readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 0x07) == 0) return;
+  if ((proxSensor.readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 0x07) == 0) {
+    if (now - proxLastData > 1500) {  // dejó de responder: se reinicia
+      Serial.println("KSG INFO el sensor VL53L0X dejó de responder, reiniciando");
+      proxOk = false;
+      proxRetryAt = 0;
+    }
+    return;
+  }
   uint16_t d = proxSensor.readRangeContinuousMillimeters();
-  if (proxSensor.timeoutOccurred() || d >= 8000) return;
+  proxLastData = now;
+  if (proxSensor.timeoutOccurred() || d >= 8000) { proxClose = 0; return; }
   lastDistance = d;
-  if (d < proj.proxDistance) boop();
+  // dos lecturas seguidas cerca (~80 ms) para evitar boops falsos por una lectura mala
+  if (d < proj.proxDistance) {
+    if (++proxClose >= 2) boop();
+  } else {
+    proxClose = 0;
+  }
 }
 
 void readButton() {
@@ -266,6 +309,7 @@ uint16_t wheel565(uint8_t pos) {
 
 void renderFrame() {
   uint32_t now = millis();
+  envelope = max<float>(micLevel, envelope * 0.8f);  // la boca se cierra suave
   if (boopUntil && now > boopUntil) {
     boopUntil = 0;
     setExpression(beforeBoop);
@@ -464,6 +508,7 @@ void loop() {
   }
   if (monitor && millis() - lastMonitor > 100) {
     lastMonitor = millis();
-    Serial.printf("KSG MON mic=%u env=%u dist=%u expr=%u\n", micLevel, (unsigned)envelope, lastDistance, curExpr);
+    Serial.printf("KSG MON mic=%u env=%u raw=%u ruido=%u dist=%u sensor=%u expr=%u\n", micLevel, (unsigned)envelope, micRaw,
+                  (unsigned)max(0.0f, noiseFloor), lastDistance, proxOk ? 1 : 0, curExpr);
   }
 }

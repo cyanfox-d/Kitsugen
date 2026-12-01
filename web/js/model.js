@@ -239,10 +239,10 @@ export function defaultProject() {
       fm6126a: false,
       brightness: 128,
       micType: 0, // 0 = analógico (MAX4466/MAX9814), 1 = I2S (INMP441), 2 = sin micrófono
-      micThreshold: 180,
-      micMax: 1400,
+      micThreshold: 80, // por encima del piso de ruido, que el firmware resta solo
+      micMax: 900,
       proxEnabled: true,
-      proxDistance: 60, // mm
+      proxDistance: 100, // mm
       proxExpression: 4,
       proxHold: 2500, // ms
       defaultExpression: 0,

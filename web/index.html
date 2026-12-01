@@ -228,7 +228,10 @@
         </label>
         <label>Umbral de ruido <input type="range" id="hwMicThr" min="0" max="2000"><span id="hwMicThrVal"></span></label>
         <label>Nivel máximo (boca bien abierta) <input type="range" id="hwMicMax" min="100" max="4095"><span id="hwMicMaxVal"></span></label>
-        <p class="hint">Conecta el ESP32 y activa el monitor (pestaña Cargar) para ver el nivel real y ajustar estos valores mientras hablas.</p>
+        <p class="hint">El firmware resta solo la estática constante (piso de ruido). El umbral es cuánto más fuerte que esa estática debe ser tu voz.</p>
+        <button id="hwMonitorBtn" class="wide">📈 Ver niveles en vivo del ESP32</button>
+        <div class="meter" title="Nivel del micrófono (blanco = umbral)"><div id="hwMicMeter"></div><span id="hwMicThrMark"></span></div>
+        <div id="hwMicLive" class="hint">Conecta el ESP32 en la pestaña "Cargar al ESP32" y presiona el botón para ver los niveles.</div>
       </div>
       <div class="card">
         <h3>Sensor láser VL53L0X (boop)</h3>
@@ -236,6 +239,8 @@
         <label>Distancia de activación (mm) <input type="number" id="hwProxDist" min="10" max="2000"></label>
         <label>Expresión al hacer boop <select id="hwProxExpr"></select></label>
         <label>Duración (ms) <input type="number" id="hwProxHold" min="100" max="60000" step="100"></label>
+        <div id="hwProxLive" class="hint">Distancia en vivo: – (usa el botón de niveles en vivo)</div>
+        <p class="hint">Si se activa solo o falla: mira la distancia en vivo sin nada enfrente y con tu mano, y pon la distancia de activación entre ambos valores. Si el sensor está detrás del visor, su reflejo puede confundirlo: ponlo en una abertura.</p>
       </div>
       <div class="card wide-card">
         <h3>Pines del ESP32</h3>

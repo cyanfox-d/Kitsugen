@@ -427,7 +427,13 @@ function setupDeviceUI() {
   device.onLine = (line, cls) => {
     if (line.startsWith('KSG MON')) {
       const m = Object.fromEntries(line.slice(8).split(' ').map((kv) => kv.split('=')));
-      $('devMon').textContent = `mic: ${m.mic} · envolvente: ${m.env} · distancia: ${m.dist} mm · expresión: ${+m.expr + 1}`;
+      $('devMon').textContent = `mic: ${m.mic} (estática: ${m.ruido ?? '–'}) · distancia: ${m.dist} mm${m.sensor === '0' ? ' (sensor sin responder)' : ''} · expresión: ${+m.expr + 1}`;
+      const hw = state.project.hardware;
+      $('hwMicMeter').style.width = Math.min(100, (+m.mic / Math.max(1, hw.micMax)) * 100) + '%';
+      $('hwMicThrMark').style.left = Math.min(100, (hw.micThreshold / Math.max(1, hw.micMax)) * 100) + '%';
+      $('hwMicLive').textContent = `Voz: ${m.mic} · estática restada: ${m.ruido ?? '–'} · ${+m.mic > hw.micThreshold ? 'boca ABIERTA' : 'boca cerrada'}`;
+      $('hwProxLive').textContent = m.sensor === '0' ? 'Distancia en vivo: el sensor no responde (revisa SDA, SCL, VIN y GND)'
+        : `Distancia en vivo: ${m.dist} mm ${+m.dist < hw.proxDistance ? '→ BOOP' : ''}`;
       return; // no llenar la consola
     }
     log(line, cls);
@@ -478,6 +484,11 @@ function setupDeviceUI() {
   $('btnFactory').onclick = () => { if (confirm('¿Borrar el proyecto guardado en el ESP32?')) device.send('KSG RESET'); };
   $('devExpr').onchange = (ev) => device.send(`KSG EXPR ${ev.target.value}`);
   $('devMonitor').onchange = (ev) => device.send(`KSG MON ${ev.target.checked ? 1 : 0}`);
+  $('hwMonitorBtn').onclick = () => {
+    if (!device.connected) return toast('Primero conecta el ESP32 en la pestaña "Cargar al ESP32"');
+    $('devMonitor').checked = true;
+    device.send('KSG MON 1');
+  };
   const sendConsole = () => { const v = $('consoleInput').value.trim(); if (v) { device.send(v); $('consoleInput').value = ''; } };
   $('consoleSend').onclick = sendConsole;
   $('consoleInput').onkeydown = (ev) => { if (ev.key === 'Enter') sendConsole(); };
