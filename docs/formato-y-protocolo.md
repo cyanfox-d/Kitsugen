@@ -47,6 +47,7 @@ El archivo termina con un CRC32 (IEEE) de todo lo anterior.
 | `KSG INFO` | líneas `KSG INFO …` |
 | `KSG EXPR <n>` | `KSG EXPR <n>` |
 | `KSG BOOP` | `KSG OK BOOP` |
+| `KSG TEST` | prueba de colores en los paneles, luego `KSG OK TEST` |
 | `KSG MON 1` / `KSG MON 0` | `KSG MON mic=… env=… dist=… expr=…` cada 100 ms |
 | `KSG BEGIN <bytes> <crc32>` | `KSG OK READY` |
 | `KSG DATA <base64>` (≤ 240 bytes) | `KSG OK <bytes recibidos>` |

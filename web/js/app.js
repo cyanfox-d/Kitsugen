@@ -418,7 +418,7 @@ function log(text, cls = 'rx') {
 function setDeviceUI(on) {
   $('deviceBadge').className = 'badge ' + (on ? 'on' : 'off');
   $('deviceBadge').textContent = on ? 'ESP32 conectado' : 'ESP32 desconectado';
-  for (const id of ['btnUpload', 'btnInfo', 'btnDevBoop', 'btnFactory', 'devExpr', 'devMonitor', 'consoleSend', 'btnDisconnect'])
+  for (const id of ['btnUpload', 'btnInfo', 'btnDevBoop', 'btnDevTest', 'btnFactory', 'devExpr', 'devMonitor', 'consoleSend', 'btnDisconnect'])
     $(id).disabled = !on;
   $('btnConnect').disabled = on;
 }
@@ -474,6 +474,7 @@ function setupDeviceUI() {
   };
   $('btnInfo').onclick = () => device.send('KSG INFO');
   $('btnDevBoop').onclick = () => device.send('KSG BOOP');
+  $('btnDevTest').onclick = () => device.send('KSG TEST');
   $('btnFactory').onclick = () => { if (confirm('¿Borrar el proyecto guardado en el ESP32?')) device.send('KSG RESET'); };
   $('devExpr').onchange = (ev) => device.send(`KSG EXPR ${ev.target.value}`);
   $('devMonitor').onchange = (ev) => device.send(`KSG MON ${ev.target.checked ? 1 : 0}`);

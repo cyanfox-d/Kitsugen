@@ -87,10 +87,27 @@ void setupDisplay() {
   if (proj.flags & F_FM6126A) cfg.driver = HUB75_I2S_CFG::FM6126A;
   display = new MatrixPanel_I2S_DMA(cfg);
   if (!display->begin()) Serial.println("KSG ERR no se pudo iniciar la pantalla (revisa los pines)");
+  else Serial.printf("KSG INFO pantalla iniciada: %d panel(es) de %dx%d, brillo %d, pines R1=%d CLK=%d LAT=%d OE=%d\n", proj.chain,
+                     PANEL_W, PANEL_H, proj.brightness, pinOf(P_R1), pinOf(P_CLK), pinOf(P_LAT), pinOf(P_OE));
   display->setBrightness8(proj.brightness);
   display->clearScreen();
   display->flipDMABuffer();
   display->clearScreen();
+}
+
+// Prueba de colores: rojo, verde, azul y blanco en todos los paneles.
+// Si esto se ve, el cableado y la alimentación de los paneles están bien.
+void screenTest() {
+  Serial.println("KSG INFO prueba de colores: rojo, verde, azul, blanco");
+  const uint8_t cols[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
+  for (auto &c : cols) {
+    display->fillScreen(display->color565(c[0], c[1], c[2]));
+    display->flipDMABuffer();
+    delay(500);
+  }
+  display->fillScreen(0);
+  display->flipDMABuffer();
+  display->fillScreen(0);
 }
 
 // ---------- micrófono I2S (INMP441) ----------
@@ -317,6 +334,7 @@ void renderFrame() {
 // KSG INFO            -> información del proyecto
 // KSG EXPR <n>        -> cambia de expresión
 // KSG BOOP            -> simula el sensor
+// KSG TEST            -> prueba de colores en los paneles
 // KSG MON <0|1>       -> envía nivel de micrófono y distancia cada 100 ms
 // KSG BEGIN <len> <crc32> / KSG DATA <base64> / KSG END  -> sube un proyecto
 // KSG RESET           -> borra el proyecto guardado y vuelve al predeterminado
@@ -337,6 +355,9 @@ void handleLine(char *line) {
     boopUntil = 0;
     setExpression(atoi(cmd + 5));
     Serial.printf("KSG EXPR %d\n", curExpr);
+  } else if (!strcmp(cmd, "TEST")) {
+    screenTest();
+    Serial.println("KSG OK TEST");
   } else if (!strcmp(cmd, "BOOP")) {
     boop();
     Serial.println("KSG OK BOOP");
@@ -425,6 +446,7 @@ void setup() {
     while (true) { readSerial(); delay(5); }
   }
   setupDisplay();
+  screenTest();  // al encender, para comprobar paneles y cables
   setupSensors();
   randomSeed(esp_random());
   setExpression(proj.defaultExpr);
