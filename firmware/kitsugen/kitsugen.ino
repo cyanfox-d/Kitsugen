@@ -17,7 +17,12 @@
 #include <LittleFS.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include <VL53L0X.h>
-#include <driver/i2s.h>
+#include <esp_arduino_version.h>
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+#include <driver/i2s_std.h>  // núcleo ESP32 3.x: driver I2S nuevo
+#else
+#include <driver/i2s.h>  // núcleo ESP32 2.x: driver I2S clásico
+#endif
 #include "mbedtls/base64.h"
 #include "project.h"
 #include "default_project.h"
@@ -88,6 +93,54 @@ void setupDisplay() {
   display->clearScreen();
 }
 
+// ---------- micrófono I2S (INMP441) ----------
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+i2s_chan_handle_t micChan = nullptr;
+
+bool micI2sBegin(int sck, int ws, int sd) {
+  i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(MIC_I2S_PORT, I2S_ROLE_MASTER);
+  if (i2s_new_channel(&cc, NULL, &micChan) != ESP_OK) return false;
+  i2s_std_config_t sc = {};
+  sc.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(16000);
+  sc.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO);
+  sc.slot_cfg.slot_mask = I2S_STD_SLOT_LEFT;  // pin L/R del INMP441 a GND
+  sc.gpio_cfg.mclk = I2S_GPIO_UNUSED;
+  sc.gpio_cfg.bclk = (gpio_num_t)sck;
+  sc.gpio_cfg.ws = (gpio_num_t)ws;
+  sc.gpio_cfg.dout = I2S_GPIO_UNUSED;
+  sc.gpio_cfg.din = (gpio_num_t)sd;
+  return i2s_channel_init_std_mode(micChan, &sc) == ESP_OK && i2s_channel_enable(micChan) == ESP_OK;
+}
+
+void micI2sRead(void *buf, size_t size, size_t *got) {
+  *got = 0;
+  i2s_channel_read(micChan, buf, size, got, 0);  // sin esperar: no frena la animación
+}
+#else
+bool micI2sBegin(int sck, int ws, int sd) {
+  i2s_config_t ic = {};
+  ic.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
+  ic.sample_rate = 16000;
+  ic.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
+  ic.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
+  ic.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  ic.dma_buf_count = 4;
+  ic.dma_buf_len = 256;
+  i2s_pin_config_t ip = {};
+  ip.mck_io_num = I2S_PIN_NO_CHANGE;
+  ip.bck_io_num = sck;
+  ip.ws_io_num = ws;
+  ip.data_out_num = I2S_PIN_NO_CHANGE;
+  ip.data_in_num = sd;
+  return i2s_driver_install(MIC_I2S_PORT, &ic, 0, NULL) == ESP_OK && i2s_set_pin(MIC_I2S_PORT, &ip) == ESP_OK;
+}
+
+void micI2sRead(void *buf, size_t size, size_t *got) {
+  *got = 0;
+  i2s_read(MIC_I2S_PORT, buf, size, got, 0);
+}
+#endif
+
 void setupSensors() {
   if ((proj.flags & F_PROX) && pinOf(P_SDA) >= 0 && pinOf(P_SCL) >= 0) {
     Wire.begin(pinOf(P_SDA), pinOf(P_SCL));
@@ -100,21 +153,7 @@ void setupSensors() {
     analogReadResolution(12);
     analogSetPinAttenuation(pinOf(P_MIC), ADC_11db);
   } else if (proj.micType == MIC_I2S) {
-    i2s_config_t ic = {};
-    ic.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
-    ic.sample_rate = 16000;
-    ic.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
-    ic.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
-    ic.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-    ic.dma_buf_count = 4;
-    ic.dma_buf_len = 256;
-    i2s_pin_config_t ip = {};
-    ip.mck_io_num = I2S_PIN_NO_CHANGE;
-    ip.bck_io_num = pinOf(P_I2S_SCK);
-    ip.ws_io_num = pinOf(P_I2S_WS);
-    ip.data_out_num = I2S_PIN_NO_CHANGE;
-    ip.data_in_num = pinOf(P_I2S_SD);
-    i2sOk = i2s_driver_install(MIC_I2S_PORT, &ic, 0, NULL) == ESP_OK && i2s_set_pin(MIC_I2S_PORT, &ip) == ESP_OK;
+    i2sOk = micI2sBegin(pinOf(P_I2S_SCK), pinOf(P_I2S_WS), pinOf(P_I2S_SD));
     Serial.printf("KSG INFO micrófono I2S: %s\n", i2sOk ? "OK" : "error");
   }
   if (pinOf(P_BTN) >= 0) pinMode(pinOf(P_BTN), INPUT_PULLUP);
@@ -158,7 +197,7 @@ void readMic() {
   } else if (proj.micType == MIC_I2S && i2sOk) {
     static int32_t samples[128];
     size_t got = 0;
-    i2s_read(MIC_I2S_PORT, samples, sizeof(samples), &got, 0);
+    micI2sRead(samples, sizeof(samples), &got);
     static uint16_t last = 0;
     if (got) {
       int32_t peak = 0;
